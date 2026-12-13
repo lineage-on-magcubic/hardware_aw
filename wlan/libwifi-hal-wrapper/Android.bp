@@ -4,8 +4,30 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
+soong_config_module_type {
+    name: "allwinner_wifi_cc_defaults",
+    module_type: "cc_defaults",
+    config_namespace: "allwinner_wifi",
+    bool_variables: ["use_platform_wifi_headers"],
+    properties: ["header_libs", "shared_libs"],
+}
+
+allwinner_wifi_cc_defaults {
+    name: "allwinner_wifi_legacy_header_defaults",
+    soong_config_variables: {
+        // Set for platforms where wifi_hal.h moved to hardware/interfaces.
+        use_platform_wifi_headers: {
+            header_libs: ["wifi_legacy_headers"],
+            conditions_default: {
+                shared_libs: ["libhardware_legacy"],
+            },
+        },
+    },
+}
+
 cc_library_shared {
     name: "libwifi-hal-wrapper",
+    defaults: ["allwinner_wifi_legacy_header_defaults"],
     vendor: true,
     required: [
         "libwifi-hal-wrapper.xml",
@@ -17,7 +39,6 @@ cc_library_shared {
         "libcutils",
         "libutils",
         "liblog",
-        "libhardware_legacy",
     ],
 }
 

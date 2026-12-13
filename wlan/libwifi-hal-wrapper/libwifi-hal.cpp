@@ -7,7 +7,9 @@
 #define LOG_TAG "libwifi-hal-wrapper"
 
 #include <dlfcn.h>
+#include <net/if.h>
 #include <stdlib.h>
+#include <type_traits>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -26,6 +28,28 @@
 
 static wifi_hal_legacy_fn* fln = nullptr;
 static void* lib_handle = nullptr;
+
+// Android 15 and newer pass an interface handle. The vendor HAL expects a name.
+template <typename ScanMode>
+static void set_scan_mode_callback(ScanMode& scan_mode) {
+    if (!fln->wifi_set_scan_mode) {
+        return;
+    }
+
+    if constexpr (std::is_same_v<ScanMode, decltype(fln->wifi_set_scan_mode)>) {
+        scan_mode = fln->wifi_set_scan_mode;
+    } else if (fln->wifi_get_iface_name) {
+        scan_mode = [](wifi_interface_handle iface, bool enable) -> wifi_error {
+            char ifname[IFNAMSIZ] = {};
+            const wifi_error status = fln->wifi_get_iface_name(iface, ifname, sizeof(ifname));
+            if (status != WIFI_SUCCESS) {
+                return status;
+            }
+            ifname[sizeof(ifname) - 1] = '\0';
+            return fln->wifi_set_scan_mode(ifname, enable);
+        };
+    }
+}
 
 wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn* fn) {
     init_wifi_vendor_hal_func_table_legacy_t init_fn;
@@ -190,7 +214,7 @@ wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn* fn) {
     SET_IF_NOT_NULL(fn, fln, wifi_enable_sta_channel_for_peer_network);
     SET_IF_NOT_NULL(fn, fln, wifi_nan_suspend_request);
     SET_IF_NOT_NULL(fn, fln, wifi_nan_resume_request);
-    SET_IF_NOT_NULL(fn, fln, wifi_set_scan_mode);
+    set_scan_mode_callback(fn->wifi_set_scan_mode);
     SET_IF_NOT_NULL(fn, fln, wifi_set_mlo_mode);
     SET_IF_NOT_NULL(fn, fln, wifi_get_supported_iface_concurrency_matrix);
 
